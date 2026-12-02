@@ -15,6 +15,34 @@ ADAPTIVE_C = 15
 GLOBAL_THRESH = 127
 
 
+def clean_text(image: np.ndarray) -> np.ndarray:
+    """Suppress fine print texture and retain grayscale edges on dark strokes."""
+    gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY) if image.ndim == 3 else image
+    # Estimate the paper brightness over an area wider than a text stroke.
+    sigma = float(np.clip(min(gray.shape) / 1400, 0.48, 1.35))
+    smooth = cv2.GaussianBlur(gray, (0, 0), sigma)
+    radius = max(4, round(9 * sigma))
+    kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * radius + 1,) * 2)
+    paper = cv2.GaussianBlur(cv2.morphologyEx(smooth, cv2.MORPH_CLOSE, kernel),
+                             (0, 0), radius)
+    # Measure illumination on a coarse grid. Interpolate through dark printed
+    # regions so a photograph or solid black box retains its tonal range.
+    thumb = cv2.resize(smooth, (min(384, gray.shape[1]), min(384, gray.shape[0])),
+                       interpolation=cv2.INTER_AREA)
+    grid = cv2.dilate(thumb, np.ones((11, 11), np.uint8))
+    grid = cv2.resize(grid, (24, 24), interpolation=cv2.INTER_AREA)
+    dark = (grid < np.percentile(grid, 85) * 0.65).astype(np.uint8)
+    if dark.any() and not dark.all():
+        grid = cv2.inpaint(grid, dark, 3, cv2.INPAINT_NS)
+    light = cv2.resize(cv2.GaussianBlur(grid, (3, 3), 0), gray.shape[::-1],
+                       interpolation=cv2.INTER_LINEAR)
+    paper = np.maximum(paper, light)
+    normalized = smooth.astype(np.float32) / np.maximum(paper, 1)
+    # A continuous tone curve keeps faint strokes and anti-aliased edges.
+    tone = np.clip((normalized - 0.12) / 0.86, 0, 1)
+    return np.rint(255 * tone ** 1.65).astype(np.uint8)
+
+
 def remove_shadow(gray: np.ndarray, ksize: int = SHADOW_KSIZE) -> np.ndarray:
     """모폴로지 닫힘으로 배경(조명)을 추정하고 원본을 나누어 그림자를 제거한다."""
     kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (ksize, ksize))

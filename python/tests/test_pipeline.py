@@ -94,7 +94,8 @@ def test_golden_matches():
     """Dart 구현(app/test/golden_test.dart)과 같은 기준 데이터로 비교한다."""
     spec = json.loads((GOLDEN / "golden.json").read_text(encoding="utf-8"))
     for case in spec["cases"]:
-        img = cv2.imread(str(GOLDEN / case["image"]))
+        encoded = (GOLDEN / case["image"]).read_bytes()
+        img = cv2.imdecode(np.frombuffer(encoded, np.uint8), cv2.IMREAD_COLOR)
         gray, ratio = preprocess(img)
         corners = find_document(detect_edges(gray))
         assert corners is not None, case["image"]

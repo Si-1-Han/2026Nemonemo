@@ -1,0 +1,23 @@
+<!doctype html><meta charset="utf-8"><style>*{box-sizing:border-box}body{margin:0;font:15px system-ui}canvas{display:block;max-width:100%;max-height:62vh;touch-action:none;margin:auto}button{padding:6px 12px;margin:6px;border:1px solid #aaa;background:white;border-radius:6px}canvas{max-height:520px}</style>
+<canvas aria-label="문서 꼭짓점 편집"></canvas><button id="apply">프레임 적용</button><button id="reset">초기 위치로</button>
+<script>
+const canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d'),img=new Image();
+let points=[],initial=[],active=-1,src='';
+function send(type,extra={}){parent.postMessage({isStreamlitMessage:true,type:'streamlit:'+type,...extra},'*')}
+function draw(){
+ canvas.width=img.naturalWidth;canvas.height=img.naturalHeight;
+ ctx.drawImage(img,0,0);ctx.strokeStyle='#00e6af';ctx.lineWidth=4;
+ ctx.beginPath();points.forEach(([x,y],i)=>ctx[i?'lineTo':'moveTo'](x*canvas.width,y*canvas.height));ctx.closePath();ctx.stroke();
+ for(const [x,y] of points){ctx.beginPath();ctx.arc(x*canvas.width,y*canvas.height,11,0,7);ctx.fillStyle='white';ctx.fill();ctx.stroke()}
+ send('setFrameHeight',{height:document.body.scrollHeight+4})
+}
+window.addEventListener('message',e=>{if(e.source!==parent||e.data.type!=='streamlit:render')return;
+ const a=e.data.args;if(src===a.photo)return;src=a.photo;initial=a.points;points=structuredClone(initial);img.onload=draw;img.src='data:image/jpeg;base64,'+src});
+function pos(e){const b=canvas.getBoundingClientRect();return [(e.clientX-b.left)/b.width,(e.clientY-b.top)/b.height].map(v=>Math.max(0,Math.min(1,v)))}
+canvas.onpointerdown=e=>{const [x,y]=pos(e);const distances=points.map(p=>Math.hypot((p[0]-x)*canvas.clientWidth,(p[1]-y)*canvas.clientHeight));active=distances.indexOf(Math.min(...distances));canvas.setPointerCapture(e.pointerId)};
+canvas.onpointermove=e=>{if(active>=0){points[active]=pos(e);draw()}};
+canvas.onpointerup=canvas.onpointercancel=()=>active=-1;
+apply.onclick=()=>send('setComponentValue',{value:points,dataType:'json'});
+reset.onclick=()=>{points=structuredClone(initial);draw();apply.click()};
+send('componentReady',{apiVersion:1});
+</script>
