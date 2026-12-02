@@ -18,7 +18,7 @@ import 'warp.dart';
 Quad? detectFrame(cv.Mat img) {
   final (gray, ratio) = preprocess(img);
   final edges = detectEdges(gray);
-  final found = findDocument(edges);
+  final found = findDocument(edges, gray: gray);
   gray.dispose();
   edges.dispose();
   if (found == null) return null;
