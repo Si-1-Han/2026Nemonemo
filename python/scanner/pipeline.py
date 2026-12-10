@@ -33,7 +33,7 @@ class FrameResult:
 def scan_frame(img: np.ndarray) -> FrameResult:
     gray, ratio = preprocess(img)
     edges = detect_edges(gray)
-    corners = find_document(edges)
+    corners = find_document(edges, gray)
     if corners is not None:
         corners = order_corners(corners)
     return FrameResult(gray=gray, edges=edges, corners=corners, ratio=ratio)
