@@ -5,6 +5,7 @@ import 'dart:isolate';
 import 'package:camera/camera.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../camera/auto_capture_gate.dart';
 import '../camera/frame_processor.dart';
 import '../pipeline/quad.dart';
 import '../pipeline/scanner.dart';
@@ -27,6 +28,7 @@ class _ScanScreenState extends State<ScanScreen> with WidgetsBindingObserver {
 
   final _processor = FrameProcessor();
   final _tracker = CornerTracker();
+  final _gate = AutoCaptureGate();
   Quad? _quad;
   bool _autoCapture = true;
   bool _capturing = false;
@@ -101,8 +103,9 @@ class _ScanScreenState extends State<ScanScreen> with WidgetsBindingObserver {
       final (processed, corners) = await _processor.process(image, rotation);
       if (!processed || !mounted || _capturing) return;
       final (smoothed, stable) = _tracker.update(corners);
+      final shouldCapture = _gate.update(detected: corners != null, stable: stable);
       setState(() => _quad = smoothed);
-      if (stable && _autoCapture) _capture();
+      if (shouldCapture && _autoCapture) _capture();
     });
   }
 
@@ -132,6 +135,8 @@ class _ScanScreenState extends State<ScanScreen> with WidgetsBindingObserver {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('촬영 오류: $e')));
       }
     } finally {
+      // 돌아오자마자 같은 문서를 다시 찍거나, 실패 후 촬영이 반복되지 않도록 자동 촬영을 잠근다
+      _gate.onCaptured();
       if (mounted) {
         setState(() {
           _capturing = false;
@@ -183,7 +188,13 @@ class _ScanScreenState extends State<ScanScreen> with WidgetsBindingObserver {
                           child: Stack(
                             fit: StackFit.expand,
                             children: [
-                              IgnorePointer(child: QuadOverlay(quad: _quad, stability: _tracker.stability)),
+                              // 자동 촬영이 잠겨 있으면 진행 표시를 채우지 않는다 (초록색이 돼도 안 찍히면 헷갈리므로)
+                              IgnorePointer(
+                                child: QuadOverlay(
+                                  quad: _quad,
+                                  stability: _autoCapture && _gate.armed ? _tracker.stability : 0,
+                                ),
+                              ),
                               if (_showStats)
                                 Positioned(
                                   left: 8,
@@ -193,6 +204,7 @@ class _ScanScreenState extends State<ScanScreen> with WidgetsBindingObserver {
                                     ms: _processor.lastMs,
                                     dropped: _processor.dropped,
                                     detected: _quad != null,
+                                    waitingForClear: _autoCapture && _gate.waitingForClear,
                                   ),
                                 ),
                               if (_capturing)
@@ -218,11 +230,18 @@ class _ScanScreenState extends State<ScanScreen> with WidgetsBindingObserver {
 }
 
 class _StatsBadge extends StatelessWidget {
-  const _StatsBadge({required this.fps, required this.ms, required this.dropped, required this.detected});
+  const _StatsBadge({
+    required this.fps,
+    required this.ms,
+    required this.dropped,
+    required this.detected,
+    required this.waitingForClear,
+  });
   final double fps;
   final double ms;
   final int dropped;
   final bool detected;
+  final bool waitingForClear;
 
   @override
   Widget build(BuildContext context) => DecoratedBox(
@@ -231,7 +250,8 @@ class _StatsBadge extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
           child: Text(
             '${fps.toStringAsFixed(1)} fps · ${ms.toStringAsFixed(0)} ms · drop $dropped\n'
-            '${detected ? '문서 검출됨' : '문서 찾는 중…'}',
+            '${detected ? '문서 검출됨' : '문서 찾는 중…'}'
+            '${waitingForClear ? '\n자동 촬영 대기: 문서를 화면 밖으로 옮겼다가 다시 비추세요' : ''}',
             style: const TextStyle(color: Colors.white, fontSize: 12, height: 1.3),
           ),
         ),
