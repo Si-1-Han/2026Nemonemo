@@ -7,9 +7,26 @@ import pytest
 
 from scanner import (CornerTracker, detect_edges, enhance, find_document, order_corners,
                      preprocess, scan, warp_document)
+from scanner.detect import find_paper_border
 from scanner.synthetic import DEFAULT_CORNERS, make_photo
 
 GOLDEN = Path(__file__).resolve().parents[2] / "data" / "golden"
+
+
+@pytest.mark.parametrize("points", [
+    [[290, 130], [515, 260], [330, 565], [105, 435]],
+    [[77, 240], [539, 220], [565, 452], [94, 473]],
+])
+def test_photo_corner_detection_ignores_background_frame(points):
+    photo = np.full((700, 620, 3), (55, 85, 110), np.uint8)
+    cv2.rectangle(photo, (2, 2), (617, 697), (20, 20, 20), 5)
+    cv2.fillConvexPoly(photo, np.array(points, np.int32), (190, 203, 208))
+
+    found = find_paper_border(photo)
+
+    assert found is not None
+    truth = order_corners(np.array(points))
+    assert np.linalg.norm(found - truth, axis=1).max() < 10
 
 
 @pytest.fixture
