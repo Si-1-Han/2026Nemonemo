@@ -1,6 +1,5 @@
 // 스캔 결과 화면: 모드 선택, 저장/공유 (담당: 전성재, 화질 모드는 채성우)
 import 'dart:io';
-import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
@@ -33,13 +32,20 @@ class _ResultScreenState extends State<ResultScreen> {
     setState(() => _mode = mode);
     if (_cache.containsKey(mode)) return;
     setState(() => _busy = true);
-    final warped = widget.capture.warpedJpeg;
-    final bytes = await Isolate.run(() => renderResult(warped, mode));
-    if (!mounted) return;
-    setState(() {
-      _cache[mode] = bytes;
-      _busy = false;
-    });
+    try {
+      // Isolate.run 을 여기서 직접 부르면 State(this)까지 보내려다 실패한다 → 최상위 함수 사용
+      final bytes = await renderResultInBackground(widget.capture.warpedJpeg, mode);
+      if (!mounted) return;
+      setState(() => _cache[mode] = bytes);
+    } catch (e) {
+      // 실패해도 로딩 표시가 계속 돌거나 모드 칩이 잠기지 않도록 한다
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('결과 이미지를 만들지 못했어요: $e')));
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   Future<File> _saveFile() async {
@@ -85,10 +91,15 @@ class _ResultScreenState extends State<ResultScreen> {
       ),
       body: Column(
         children: [
-          if (!widget.capture.redetected)
-            const MaterialBanner(
-              content: Text('고해상도 사진에서 다시 찾지 못해 프리뷰 위치로 보정했어요.'),
-              actions: [SizedBox.shrink()],
+          if (switch (widget.capture.source) {
+            CornerSource.redetected => null,
+            CornerSource.previewNotFound => '고해상도 사진에서 다시 찾지 못해 프리뷰 위치로 보정했어요.',
+            CornerSource.previewMismatch => '사진에서 찾은 사각형이 화면에서 보던 것과 달라 프리뷰 위치로 보정했어요.',
+          }
+              case final message?)
+            MaterialBanner(
+              content: Text(message),
+              actions: const [SizedBox.shrink()],
             ),
           Expanded(
             child: Stack(

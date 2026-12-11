@@ -1,5 +1,7 @@
 // 3~4단계: 문서 영역 검출 + 꼭짓점 정렬 (담당: 신승준)
 // Python 레퍼런스: python/scanner/detect.py — 동작과 파라미터를 맞출 것.
+import 'dart:math' as math;
+
 import 'package:opencv_dart/opencv_dart.dart' as cv;
 
 import 'quad.dart';
@@ -36,22 +38,22 @@ Quad? findDocument(cv.Mat edges) {
   return found;
 }
 
-/// 좌상, 우상, 우하, 좌하 순서로 정렬 (좌표의 합과 차 이용)
+/// 좌상, 우상, 우하, 좌하 순서로 정렬
+///
+/// 1) 무게중심 기준 각도(atan2)로 정렬해 시계 방향 순서를 만든다 (이미지 좌표는 y 가 아래로 증가).
+/// 2) x+y 가 가장 작은 점(좌상)이 맨 앞에 오도록 돌린다.
+/// 예전의 합·차 방식은 45° 근처에서 같은 점을 두 번 골랐다. 각도 정렬은 항상 서로 다른 네 점을 준다.
 Quad orderCorners(Quad q) {
-  Pt pick(double Function(Pt) key, {required bool max}) {
-    var best = q.pts.first;
-    for (final p in q.pts) {
-      if (max ? key(p) > key(best) : key(p) < key(best)) best = p;
-    }
-    return best;
-  }
+  final cx = q.pts.fold(0.0, (s, p) => s + p.x) / 4;
+  final cy = q.pts.fold(0.0, (s, p) => s + p.y) / 4;
+  final byAngle = [
+    for (final p in q.pts) (math.atan2(p.y - cy, p.x - cx), p),
+  ]..sort((a, b) => a.$1.compareTo(b.$1));
+  final pts = [for (final (_, p) in byAngle) p];
 
-  double sum(Pt p) => p.x + p.y;
-  double diff(Pt p) => p.y - p.x;
-  return Quad([
-    pick(sum, max: false), // 좌상
-    pick(diff, max: false), // 우상
-    pick(sum, max: true), // 우하
-    pick(diff, max: true), // 좌하
-  ]);
+  var start = 0;
+  for (var i = 1; i < 4; i++) {
+    if (pts[i].x + pts[i].y < pts[start].x + pts[start].y) start = i;
+  }
+  return Quad([for (var i = 0; i < 4; i++) pts[(start + i) % 4]]);
 }
