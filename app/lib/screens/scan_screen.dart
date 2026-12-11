@@ -9,6 +9,7 @@ import '../camera/frame_processor.dart';
 import '../pipeline/quad.dart';
 import '../pipeline/scanner.dart';
 import '../pipeline/tracker.dart';
+import '../widgets/capture_guide.dart';
 import '../widgets/quad_overlay.dart';
 import 'result_screen.dart';
 
@@ -196,6 +197,13 @@ class _ScanScreenState extends State<ScanScreen> with WidgetsBindingObserver {
                           child: Stack(
                             fit: StackFit.expand,
                             children: [
+                              // 문서를 못 찾았을 때 가이드 사각형 + 그 위에 "문서를 사각형 안에 맞춰 주세요"
+                              IgnorePointer(
+                                child: CaptureGuide(
+                                  detected: _quad != null,
+                                  paperAspect: _aspectRatio,
+                                ),
+                              ),
                               // 자동 촬영이 잠겨 있으면 진행 표시를 채우지 않는다 (초록색이 돼도 안 찍히면 헷갈리므로)
                               IgnorePointer(
                                 child: QuadOverlay(
