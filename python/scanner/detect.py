@@ -45,15 +45,18 @@ def find_document(edges: np.ndarray) -> np.ndarray | None:
 def order_corners(corners: np.ndarray) -> np.ndarray:
     """꼭짓점을 좌상, 우상, 우하, 좌하 순서로 정렬한다.
 
-    좌상: x+y 최소, 우하: x+y 최대, 우상: y-x 최소, 좌하: y-x 최대
+    1) 무게중심 기준 각도(atan2)로 정렬해 시계 방향 순서를 만든다 (이미지 좌표는 y 가 아래로 증가).
+    2) x+y 가 가장 작은 점(좌상)이 맨 앞에 오도록 돌린다.
+
+    예전의 'x+y / y-x 최소·최대' 방식은 문서가 45° 근처로 기울면 같은 점을 두 번 골라
+    꼭짓점이 겹쳤다. 각도 정렬은 항상 서로 다른 네 점을 돌려준다.
     """
     pts = np.asarray(corners, dtype=np.float32).reshape(4, 2)
-    s = pts.sum(axis=1)
-    d = np.diff(pts, axis=1).ravel()  # y - x
-    return np.array(
-        [pts[np.argmin(s)], pts[np.argmin(d)], pts[np.argmax(s)], pts[np.argmax(d)]],
-        dtype=np.float32,
-    )
+    center = pts.mean(axis=0)
+    angles = np.arctan2(pts[:, 1] - center[1], pts[:, 0] - center[0])
+    pts = pts[np.argsort(angles, kind="stable")]
+    start = int(np.argmin(pts.sum(axis=1)))
+    return np.roll(pts, -start, axis=0)
 
 def find_paper_border(image: np.ndarray) -> np.ndarray | None:
     """Recover a large page when its edge contour is interrupted."""

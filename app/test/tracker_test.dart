@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nemonemo/pipeline/detect.dart';
 import 'package:nemonemo/pipeline/quad.dart';
@@ -9,6 +11,37 @@ void main() {
   test('orderCorners 는 입력 순서와 관계없이 좌상-우상-우하-좌하로 정렬', () {
     final shuffled = Quad([q.br, q.tl, q.bl, q.tr]);
     expect(orderCorners(shuffled).maxDistance(q), 0);
+  });
+
+  test('orderCorners 는 45° 근처로 기울어도 꼭짓점이 겹치지 않고 시계 방향이다', () {
+    for (final deg in [0, 15, 30, 40, 45, 50, 60, 89]) {
+      final a = deg * math.pi / 180;
+      final rect = [const Pt(-150, -200), const Pt(150, -200), const Pt(150, 200), const Pt(-150, 200)];
+      final pts = [
+        for (final p in rect)
+          Pt(p.x * math.cos(a) - p.y * math.sin(a) + 400, p.x * math.sin(a) + p.y * math.cos(a) + 400),
+      ];
+      for (final perm in [
+        [0, 1, 2, 3],
+        [2, 0, 3, 1],
+        [3, 2, 1, 0],
+      ]) {
+        final out = orderCorners(Quad([for (final i in perm) pts[i]])).pts;
+        for (var i = 0; i < 4; i++) {
+          for (var j = i + 1; j < 4; j++) {
+            expect((out[i] - out[j]).length, greaterThan(1), reason: '$deg°: $i, $j 겹침');
+          }
+        }
+        var area2 = 0.0; // 신발끈 공식: 시계 방향(이미지 좌표)이면 양수
+        for (var i = 0; i < 4; i++) {
+          final p = out[i], n = out[(i + 1) % 4];
+          area2 += p.x * n.y - n.x * p.y;
+        }
+        expect(area2, greaterThan(0), reason: '$deg°');
+        final s0 = out[0].x + out[0].y;
+        expect(out.every((p) => p.x + p.y >= s0), isTrue, reason: '$deg°: 좌상이 맨 앞이 아님');
+      }
+    }
   });
 
   test('정지한 사각형이 이어지면 안정 상태가 된다', () {

@@ -50,6 +50,22 @@ def test_order_corners_any_input_order():
     np.testing.assert_allclose(order_corners(shuffled), DEFAULT_CORNERS)
 
 
+@pytest.mark.parametrize("deg", [0, 15, 30, 40, 45, 50, 60, 89])
+def test_order_corners_rotated_gives_distinct_clockwise_points(deg):
+    """45° 근처에서도 꼭짓점이 겹치지 않고, 시계 방향이며, 좌상(x+y 최소)부터 시작한다."""
+    a = np.deg2rad(deg)
+    rot = np.array([[np.cos(a), -np.sin(a)], [np.sin(a), np.cos(a)]])
+    rect = np.array([[-150, -200], [150, -200], [150, 200], [-150, 200]], np.float32)
+    pts = (rect @ rot.T + [400, 400]).astype(np.float32)
+    for perm in ([0, 1, 2, 3], [2, 0, 3, 1], [3, 2, 1, 0]):
+        out = order_corners(pts[perm])
+        assert len({tuple(p) for p in out.round(3)}) == 4
+        # 시계 방향(이미지 좌표, y 아래) = 신발끈 공식 넓이가 양수
+        x, y = out[:, 0], out[:, 1]
+        assert np.sum(x * np.roll(y, -1) - np.roll(x, -1) * y) > 0
+        assert np.argmin(out.sum(axis=1)) == 0
+
+
 def test_warp_output_size():
     img = np.zeros((900, 1200, 3), np.uint8)
     out = warp_document(img, DEFAULT_CORNERS)
