@@ -1,6 +1,5 @@
 // 실시간 스캔 화면 (담당: 전성재)
 import 'dart:io' show Platform;
-import 'dart:isolate';
 
 import 'package:camera/camera.dart';
 import 'package:material_ui/material_ui.dart';
@@ -122,11 +121,12 @@ class _ScanScreenState extends State<ScanScreen> with WidgetsBindingObserver {
       if (c.value.isStreamingImages) await c.stopImageStream();
       final file = await c.takePicture();
       final jpeg = await file.readAsBytes();
-      final preview = _quad;
-      final aspectRatio = _aspectRatio;
-      final previewAspect = _previewAspect;
-      final result = await Isolate.run(
-        () => processCapture(jpeg, preview, aspectRatio: aspectRatio, previewAspect: previewAspect),
+      // Isolate.run 을 여기서 직접 부르면 State(this)까지 보내려다 실패한다 → 최상위 함수 사용
+      final result = await processCaptureInBackground(
+        jpeg,
+        _quad,
+        aspectRatio: _aspectRatio,
+        previewAspect: _previewAspect,
       );
       if (!mounted) return;
       if (result == null) {

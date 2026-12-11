@@ -3,6 +3,7 @@
 //
 //  - detectFrame   : 라이브 루프. 1~4단계. 매 프레임 (저해상도)
 //  - processCapture: 촬영 시. 고해상도 사진에서 다시 검출 → 5~6단계
+import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:opencv_dart/opencv_dart.dart' as cv;
@@ -140,3 +141,29 @@ Uint8List renderResult(Uint8List warpedJpeg, ScanMode mode) {
   out.dispose();
   return bytes;
 }
+
+// ---------------------------------------------------------------------------
+// 화면(State)에서 부르는 백그라운드 실행 함수
+//
+// Isolate.run 클로저를 위젯 State 메서드 안에서 만들면, 같은 메서드의 다른 클로저
+// (예: setState(() => ...))가 쓰는 this(State)까지 함께 다른 Isolate 로 보내려 한다.
+// State 에는 카메라 컨트롤러·위젯 트리처럼 보낼 수 없는 객체가 있어
+// "Illegal argument in isolate message: object is unsendable" 오류가 난다.
+// 그래서 클로저는 반드시 이 최상위 함수들 안에서 만든다 (매개변수만 붙잡는다).
+// ---------------------------------------------------------------------------
+
+/// [processCapture] 를 별도 Isolate 에서 실행한다. 화면 코드는 Isolate.run 대신 이것을 쓸 것.
+Future<CaptureResult?> processCaptureInBackground(
+  Uint8List jpeg,
+  Quad? previewCorners, {
+  double? aspectRatio,
+  double? previewAspect,
+}) =>
+    Isolate.run(
+      () => processCapture(jpeg, previewCorners, aspectRatio: aspectRatio, previewAspect: previewAspect),
+      debugName: 'process-capture',
+    );
+
+/// [renderResult] 를 별도 Isolate 에서 실행한다. 화면 코드는 Isolate.run 대신 이것을 쓸 것.
+Future<Uint8List> renderResultInBackground(Uint8List warpedJpeg, ScanMode mode) =>
+    Isolate.run(() => renderResult(warpedJpeg, mode), debugName: 'render-result');
