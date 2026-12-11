@@ -85,10 +85,15 @@ class _ResultScreenState extends State<ResultScreen> {
       ),
       body: Column(
         children: [
-          if (!widget.capture.redetected)
-            const MaterialBanner(
-              content: Text('고해상도 사진에서 다시 찾지 못해 프리뷰 위치로 보정했어요.'),
-              actions: [SizedBox.shrink()],
+          if (switch (widget.capture.source) {
+            CornerSource.redetected => null,
+            CornerSource.previewNotFound => '고해상도 사진에서 다시 찾지 못해 프리뷰 위치로 보정했어요.',
+            CornerSource.previewMismatch => '사진에서 찾은 사각형이 화면에서 보던 것과 달라 프리뷰 위치로 보정했어요.',
+          }
+              case final message?)
+            MaterialBanner(
+              content: Text(message),
+              actions: const [SizedBox.shrink()],
             ),
           Expanded(
             child: Stack(

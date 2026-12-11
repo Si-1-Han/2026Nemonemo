@@ -30,6 +30,9 @@ class _ScanScreenState extends State<ScanScreen> with WidgetsBindingObserver {
   final _tracker = CornerTracker();
   final _gate = AutoCaptureGate();
   Quad? _quad;
+
+  /// 프리뷰 프레임의 width / height (똑바로 세운 기준). 사진과 비율이 다를 때 좌표 보정에 쓴다.
+  double? _previewAspect;
   bool _autoCapture = true;
   bool _capturing = false;
   bool _showStats = true;
@@ -99,7 +102,9 @@ class _ScanScreenState extends State<ScanScreen> with WidgetsBindingObserver {
     // 앱은 세로 고정. 센서 방향만큼 돌리면 똑바로 선 이미지가 된다.
     // TODO(전성재): 기종별로 회전이 맞는지 실기기에서 확인 (특히 iOS)
     final rotation = c.description.sensorOrientation;
+    final upright = rotation == 90 || rotation == 270;
     await c.startImageStream((image) async {
+      _previewAspect = upright ? image.height / image.width : image.width / image.height;
       final (processed, corners) = await _processor.process(image, rotation);
       if (!processed || !mounted || _capturing) return;
       final (smoothed, stable) = _tracker.update(corners);
@@ -119,7 +124,10 @@ class _ScanScreenState extends State<ScanScreen> with WidgetsBindingObserver {
       final jpeg = await file.readAsBytes();
       final preview = _quad;
       final aspectRatio = _aspectRatio;
-      final result = await Isolate.run(() => processCapture(jpeg, preview, aspectRatio: aspectRatio));
+      final previewAspect = _previewAspect;
+      final result = await Isolate.run(
+        () => processCapture(jpeg, preview, aspectRatio: aspectRatio, previewAspect: previewAspect),
+      );
       if (!mounted) return;
       if (result == null) {
         ScaffoldMessenger.of(context).showSnackBar(
