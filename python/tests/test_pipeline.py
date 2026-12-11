@@ -29,6 +29,20 @@ def test_photo_corner_detection_ignores_background_frame(points):
     assert np.linalg.norm(found - truth, axis=1).max() < 10
 
 
+def test_paper_border_finds_low_contrast_color_paper():
+    """밝기가 배경과 거의 같은 색 종이: 기본 검출은 실패하고 보조 검출은 색 채널로 찾는다.
+    (Dart: app/test/paper_border_test.dart 같은 장면)"""
+    points = [[290, 130], [515, 260], [330, 565], [105, 435]]
+    photo = np.full((700, 620, 3), 128, np.uint8)
+    cv2.fillConvexPoly(photo, np.array(points, np.int32), (60, 140, 150))
+
+    gray, _ = preprocess(photo)
+    assert find_document(detect_edges(gray)) is None
+    found = find_paper_border(photo)
+    assert found is not None
+    assert np.linalg.norm(found - order_corners(np.array(points)), axis=1).max() < 10
+
+
 @pytest.fixture
 def photo():
     return make_photo(DEFAULT_CORNERS)

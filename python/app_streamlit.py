@@ -46,9 +46,8 @@ if photo:
     c1.image(cv2.cvtColor(img, cv2.COLOR_BGR2RGB), caption="원본", width="stretch")
     c2.image(fr.edges, caption="엣지", width="stretch")
 
-    corners = find_paper_border(img)
-    if corners is None:
-        corners = fr.corners_full
+    # 앱(scanner.dart detectForCapture)과 같은 순서: 기본 검출 먼저, 실패할 때만 보조 검출
+    corners = fr.corners_full if fr.corners is not None else find_paper_border(img)
     photo_id = hashlib.sha256(photo).hexdigest()
     if st.checkbox("프레임 직접 조절"):
         h, w = img.shape[:2]

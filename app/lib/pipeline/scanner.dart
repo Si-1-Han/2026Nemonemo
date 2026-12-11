@@ -92,6 +92,14 @@ Quad mapPreviewToPhoto(Quad normalized, int photoWidth, int photoHeight, {double
   return shift <= maxShift ? (detected, CornerSource.redetected) : (preview, CornerSource.previewMismatch);
 }
 
+/// 촬영한 사진(BGR)에서 문서 꼭짓점을 찾는다. 반환 좌표는 사진 픽셀 좌표계.
+///
+/// 1) 프리뷰와 같은 기본 검출([detectFrame])을 먼저 쓴다. 화면에서 본 사각형과 같은 방법이라
+///    결과가 일관되고, 지금 잘 되는 장면은 그대로 유지된다.
+/// 2) 기본 검출이 실패할 때만 회전·저대비에 강한 보조 검출([findPaperBorder])을 쓴다.
+///    (보조 검출을 먼저 쓰면 잘 찾던 장면에서도 책·노트 같은 다른 사각형을 고를 수 있다)
+Quad? detectForCapture(cv.Mat img) => detectFrame(img) ?? findPaperBorder(img);
+
 /// 촬영한 JPEG 바이트를 처리한다. Isolate 안에서 호출할 것.
 ///
 /// [previewCorners]: 프리뷰에서 추적하던 꼭짓점 (프리뷰 프레임 기준 0~1 정규화).
@@ -113,8 +121,7 @@ CaptureResult? processCapture(
   final preview = previewCorners == null
       ? null
       : mapPreviewToPhoto(previewCorners, img.cols, img.rows, previewAspect: previewAspect);
-  final detected = findPaperBorder(img) ?? detectFrame(img);
-  final (corners, source) = chooseCaptureCorners(detected, preview, img.cols, img.rows);
+  final (corners, source) = chooseCaptureCorners(detectForCapture(img), preview, img.cols, img.rows);
   if (corners == null) {
     img.dispose();
     return null;
