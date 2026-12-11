@@ -104,12 +104,16 @@ CaptureResult? processCapture(
 }) {
   // imdecode 는 EXIF 회전 정보를 반영해 똑바로 세운 이미지를 준다.
   final img = cv.imdecode(jpeg, cv.IMREAD_COLOR);
-  if (img.isEmpty) return null;
+  if (img.isEmpty) {
+    img.dispose();
+    return null;
+  }
 
   final preview = previewCorners == null
       ? null
       : mapPreviewToPhoto(previewCorners, img.cols, img.rows, previewAspect: previewAspect);
-  final (corners, source) = chooseCaptureCorners(detectFrame(img), preview, img.cols, img.rows);
+  final detected = findPaperBorder(img) ?? detectFrame(img);
+  final (corners, source) = chooseCaptureCorners(detected, preview, img.cols, img.rows);
   if (corners == null) {
     img.dispose();
     return null;
